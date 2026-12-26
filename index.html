@@ -258,6 +258,36 @@
       .registration-header, .kpi-grid, .big-live, .info-grid { grid-template-columns: 1fr; }
       .row { grid-template-columns: 1fr; }
     }
+
+    /* Light theme */
+    :root {
+      --bg: #f8fafc; --bg-2: #f1f5f9;
+      --panel: #ffffff; --panel-2: #f8fafc;
+      --muted: #475569; --text: #0f172a;
+      --border: #cbd5e1; --shadow: 0 6px 20px rgba(15,23,42,.08);
+    }
+    body { background: linear-gradient(180deg, #f8fafc, #eef2f7); }
+    .nav button { background: #ffffff; color: var(--text); }
+    .nav button.active { background: linear-gradient(180deg, #2563eb, #1d4ed8); color: #ffffff; }
+    .field input, .field select, .field textarea, .checkbox,
+    .btn, .pill, .status-pill, .kpi, .result-table-wrap,
+    .admin-table-wrap, .log-table-wrap, .list-item, .info-box,
+    .admin-edit { background: #ffffff; color: var(--text); }
+    .btn.primary, .btn.green, .btn.red, .btn.orange { color: #ffffff; }
+    .btn.ghost { background: #f1f5f9; color: #0f172a; }
+    .result-table-wrap, .admin-table-wrap, .log-table-wrap { background: #ffffff; }
+    th { background: #e2e8f0; color: #334155; }
+    th, td { border-bottom-color: #e2e8f0; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .chip-running { color: #1d4ed8; }
+    .chip-complete { color: #166534; }
+    .chip-dnf { color: #b91c1c; }
+    .chip-planned { color: #9a3412; }
+    .big-card { background: radial-gradient(circle at top right, rgba(37,99,235,.10), transparent 35%), #ffffff; }
+    .toast, .modal-card { background: #ffffff; color: var(--text); }
+    .center-empty { background: #f8fafc; }
+    .admin-edit.cell-dnf { color: #b91c1c; }
+    .admin-edit.cell-finished { color: #166534; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
@@ -383,6 +413,7 @@
                 <button class="btn red" id="stopRaceBtn">Stopp løp</button>
                 <button class="btn ghost" id="newDraftBtn">Nytt utkast</button>
                 <button class="btn ghost" id="reloadBtn">Oppdater data</button>
+                <button class="btn primary" id="shareRaceBtn" type="button">Del deltakerlenke</button>
               </div>
               <div class="pill-row" style="margin-top:12px;">
                 <span class="pill">Backyard = 6.706 km / 60 min</span>
@@ -1460,6 +1491,12 @@
       }
     }
 
+      // Browsers show their own confirmation dialog on F5, refresh, tab close and navigation.
+      window.addEventListener('beforeunload', (event) => {
+        if (!state.activeRace || state.activeRace.status === 'stopped') return;
+        event.preventDefault();
+        event.returnValue = '';
+      });
     function bindEvents() {
       qa('.nav button').forEach(btn => btn.addEventListener('click', () => {
         state.selectedScreen = btn.dataset.screen;
@@ -1480,9 +1517,33 @@
       el('templateSelect').addEventListener('change', e => applyTemplateByName(e.target.value));
       el('saveTemplateBtn').addEventListener('click', saveTemplate);
       el('startRaceBtn').addEventListener('click', startRace);
-      el('stopRaceBtn').addEventListener('click', stopRace);
-      el('newDraftBtn').addEventListener('click', newDraft);
+      el('stopRaceBtn').addEventListener('click', () => {
+          if (!state.activeRace || state.activeRace.status === 'stopped') return;
+          openConfirm('Stoppe løpet?',
+            `Er du sikker på at du vil avslutte «${state.activeRace.name || 'Uten navn'}»? Løpet blir stoppet og flyttet til loggen.`,
+            stopRace);
+        });
+      el('newDraftBtn').addEventListener('click', () => {
+          if (state.activeRace && state.activeRace.status !== 'stopped') {
+            openConfirm('Opprette nytt utkast?',
+              'Et løp er fortsatt aktivt. Nytt utkast fjerner løpet fra denne visningen, men stopper det ikke i databasen. Fortsette?',
+              newDraft);
+          } else newDraft();
+        });
       el('reloadBtn').addEventListener('click', async () => { await refreshAllData(); showToast('Data oppdatert.', 'success'); });
+      el('shareRaceBtn').addEventListener('click', async () => {
+        if (!state.activeRace || state.activeRace.status === 'stopped') {
+          showToast('Start eller last inn et aktivt løp først.', 'warn'); return;
+        }
+        const url = new URL('deltaker.html', window.location.href);
+        url.search = new URLSearchParams({ race: state.activeRace.id }).toString();
+        try {
+          await navigator.clipboard.writeText(url.href);
+          showToast('Deltakerlenken er kopiert. Del den med løperne.', 'success', 5500);
+        } catch (_) {
+          window.prompt('Kopier deltakerlenken:', url.href);
+        }
+      });
       el('addParticipantBtn').addEventListener('click', addManualParticipant);
       el('manualName').addEventListener('keydown', e => { if (e.key === 'Enter') addManualParticipant(); });
       el('clearDraftBtn').addEventListener('click', () => { state.draftParticipants = []; renderAll(); });
