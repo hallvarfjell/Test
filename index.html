@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="no">
-<head>
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Backyard / Frontyard Ultra</title>
@@ -397,7 +397,8 @@
                 <button class="btn red" id="stopRaceBtn">Stopp løp</button>
                 <button class="btn ghost" id="newDraftBtn">Nytt utkast</button>
                 <button class="btn ghost" id="reloadBtn">Oppdater data</button>
-                <button class="btn primary" id="shareRaceBtn" type="button">Del løp / QR-kode</button>
+                <button class="btn primary" id="shareRaceBtn" type="button">Del deltakerlenke / QR</button>
+                <button class="btn ghost" id="shareClockBtn" type="button">Del storskjermklokke / QR</button>
               </div>
               <div class="pill-row" style="margin-top:12px;">
                 <span class="pill">Backyard = 6.706 km / 60 min</span>
@@ -1498,17 +1499,19 @@
         event.preventDefault(); event.returnValue = '';
       }
     });
+    let shareTarget = 'deltaker.html';
     function participantUrl() {
-      const url = new URL('deltaker.html', window.location.href);
+      const url = new URL(shareTarget, window.location.href);
       url.search = new URLSearchParams({ race: state.activeRace.id }).toString();
       return url.href;
     }
-    function openShare() {
+    function openShare(target = 'deltaker.html') {
+      shareTarget = target;
       if (!state.activeRace || state.activeRace.status === 'stopped') {
         showToast('Start eller last inn et aktivt løp først.', 'warn'); return;
       }
       const url = participantUrl();
-      el('shareRaceName').textContent = state.activeRace.name || 'Uten navn';
+      el('shareRaceName').textContent = `${target === 'klokke.html' ? 'Storskjermklokke' : 'Deltakerregistrering'} · ${state.activeRace.name || 'Uten navn'}`;
       el('shareLink').textContent = url;
       const qr = el('qrCode'); qr.replaceChildren();
       if (typeof QRCode === 'undefined') {
@@ -1547,11 +1550,12 @@
           openConfirm('Nytt utkast?', 'Et løp er aktivt. Det stoppes ikke, men fjernes fra denne visningen. Fortsette?', newDraft);
         else newDraft();
       });
-      el('shareRaceBtn').addEventListener('click', openShare);
+      el('shareRaceBtn').addEventListener('click', () => openShare('deltaker.html'));
+      el('shareClockBtn').addEventListener('click', () => openShare('klokke.html'));
       el('closeShareBtn').addEventListener('click', () => el('shareModal').classList.remove('open'));
       el('copyShareBtn').addEventListener('click', async () => {
         const url = participantUrl();
-        try { await navigator.clipboard.writeText(url); showToast('Deltakerlenken er kopiert.', 'success'); }
+        try { await navigator.clipboard.writeText(url); showToast('Lenken er kopiert.', 'success'); }
         catch (_) { window.prompt('Kopier lenken:', url); }
       });
       el('reloadBtn').addEventListener('click' , async () => { await refreshAllData(); showToast('Data oppdatert.', 'success'); });

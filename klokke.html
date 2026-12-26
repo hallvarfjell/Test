@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="no"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Løpsklokke</title>
+<style>
+:root{font-family:Segoe UI,Arial,sans-serif;color:#0f172a;background:#f8fafc}*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:linear-gradient(180deg,#f8fafc,#e2e8f0)}main{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,3vh,40px);padding:clamp(16px,3vw,50px);text-align:center}#raceName{font-weight:700;font-size:clamp(1.2rem,2.8vw,2.5rem);color:#475569}#clock{font-variant-numeric:tabular-nums;font-size:clamp(3.2rem,9vw,10rem);font-weight:800;line-height:1;letter-spacing:.02em}#label{font-size:clamp(1.5rem,4vw,4.5rem);font-weight:750}#countdown{font-size:clamp(4.2rem,15vw,17rem);font-weight:900;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.035em;white-space:nowrap}#status{font-size:clamp(1rem,1.7vw,1.5rem);color:#475569;min-height:1.6em}button{border:1px solid #cbd5e1;background:#fff;color:#334155;padding:10px 18px;border-radius:12px;cursor:pointer;font:inherit}#fullscreen{position:absolute;top:12px;right:12px}@media(max-width:480px){#countdown{font-size:clamp(3.3rem,15vw,5.5rem)}#clock{font-size:clamp(2.5rem,10vw,4rem)}}
+</style></head><body><button id="fullscreen" type="button">Fullskjerm</button><main><div id="raceName">Kobler til løp …</div><div id="clock">--:--:--</div><div id="label">Tid til start runde --</div><div id="countdown">--:--:--</div><div id="status" role="status" aria-live="polite"></div></main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
+const db=createClient('https://wjmucbavcslivuzofayi.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndqbXVjYmF2Y3NsaXZ1em9mYXlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUxNjQxNDMsImV4cCI6MjA5MDc0MDE0M30.Tr6_K5_DIoW0wafZiOjKhPxjtmlw6k-mqVmSrSrKfus',{auth:{persistSession:false}});
+const raceId=new URLSearchParams(location.search).get('race');
+const $=id=>document.getElementById(id);
+let race=null,serverCheckedAt=0;
+const pad=n=>String(n).padStart(2,'0');
+function time(ms){const seconds=Math.max(0,Math.ceil(ms/1000));return `${pad(Math.floor(seconds/3600))}:${pad(Math.floor(seconds%3600/60))}:${pad(seconds%60)}`}
+function roundMinutes(config,n){const base=Math.max(1,Number(config.round_minutes)||60);const reduce=config.reduction_enabled?Math.max(0,Number(config.reduction_per_round)||0):0;return Math.max(1,base-reduce*(n-1))}
+function nextStart(now){const start=new Date(race.start_time).getTime();if(now<start)return {n:1,at:start};let at=start,n=1;while(n<2000){at+=roundMinutes(race.config||{},n)*60000;n++;if(now<at)return {n,at}}return {n,at}}
+function draw(){const now=new Date();$('clock').textContent=`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+if(!race)return;$('raceName').textContent=race.name||'Løp';if(race.status==='stopped'){$('label').textContent='Løpet er avsluttet';$('countdown').textContent='00:00:00';$('status').textContent='';return}
+const next=nextStart(now.getTime());$('label').textContent=`Tid til start runde ${next.n}`;$('countdown').textContent=time(next.at-now.getTime());$('status').textContent=now.getTime()<new Date(race.start_time).getTime()?'Løpet har ikke startet':'Løpet pågår';}
+async function sync(){if(!raceId){$('raceName').textContent='Ugyldig lenke';$('status').textContent='Mangler løps-ID. Åpne lenken fra arrangøren.';return}
+try{const {data,error}=await db.from('races').select('id,name,status,start_time,config').eq('id',raceId).single();if(error)throw error;race=data;serverCheckedAt=Date.now();draw()}catch(e){$('status').textContent=`Kunne ikke oppdatere løpsdata: ${e.message}`}}
+$('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(_){$('status').textContent='Fullskjerm støttes ikke på denne enheten.'}});
+setInterval(draw,200);setInterval(sync,4000);sync();draw();
+</script></body></html>
