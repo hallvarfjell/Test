@@ -399,6 +399,7 @@
                 <button class="btn ghost" id="reloadBtn">Oppdater data</button>
                 <button class="btn primary" id="shareRaceBtn" type="button">Del deltakerlenke / QR</button>
                 <button class="btn ghost" id="shareClockBtn" type="button">Del storskjermklokke / QR</button>
+                <button class="btn ghost" id="shareTilesBtn" type="button">Del flisregistrering / QR</button>
               </div>
               <div class="pill-row" style="margin-top:12px;">
                 <span class="pill">Backyard = 6.706 km / 60 min</span>
@@ -1511,7 +1512,7 @@
         showToast('Start eller last inn et aktivt løp først.', 'warn'); return;
       }
       const url = participantUrl();
-      el('shareRaceName').textContent = `${target === 'klokke.html' ? 'Storskjermklokke' : 'Deltakerregistrering'} · ${state.activeRace.name || 'Uten navn'}`;
+      el('shareRaceName').textContent = `${target === 'klokke.html' ? 'Storskjermklokke' : target === 'registrering.html' ? 'Flisregistrering' : 'Deltakerregistrering'} · ${state.activeRace.name || 'Uten navn'}`;
       el('shareLink').textContent = url;
       const qr = el('qrCode'); qr.replaceChildren();
       if (typeof QRCode === 'undefined') {
@@ -1552,6 +1553,7 @@
       });
       el('shareRaceBtn').addEventListener('click', () => openShare('deltaker.html'));
       el('shareClockBtn').addEventListener('click', () => openShare('klokke.html'));
+      el('shareTilesBtn').addEventListener('click', () => openShare('registrering.html'));
       el('closeShareBtn').addEventListener('click', () => el('shareModal').classList.remove('open'));
       el('copyShareBtn').addEventListener('click', async () => {
         const url = participantUrl();
