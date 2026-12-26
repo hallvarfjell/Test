@@ -259,37 +259,21 @@
       .row { grid-template-columns: 1fr; }
     }
 
-    /* Light theme */
-    :root {
-      --bg: #f8fafc; --bg-2: #f1f5f9;
-      --panel: #ffffff; --panel-2: #f8fafc;
-      --muted: #475569; --text: #0f172a;
-      --border: #cbd5e1; --shadow: 0 6px 20px rgba(15,23,42,.08);
-    }
-    body { background: linear-gradient(180deg, #f8fafc, #eef2f7); }
-    .nav button { background: #ffffff; color: var(--text); }
-    .nav button.active { background: linear-gradient(180deg, #2563eb, #1d4ed8); color: #ffffff; }
-    .field input, .field select, .field textarea, .checkbox,
-    .btn, .pill, .status-pill, .kpi, .result-table-wrap,
-    .admin-table-wrap, .log-table-wrap, .list-item, .info-box,
-    .admin-edit { background: #ffffff; color: var(--text); }
-    .btn.primary, .btn.green, .btn.red, .btn.orange { color: #ffffff; }
-    .btn.ghost { background: #f1f5f9; color: #0f172a; }
-    .result-table-wrap, .admin-table-wrap, .log-table-wrap { background: #ffffff; }
-    th { background: #e2e8f0; color: #334155; }
-    th, td { border-bottom-color: #e2e8f0; }
-    tr:nth-child(even) td { background: #f8fafc; }
-    .chip-running { color: #1d4ed8; }
-    .chip-complete { color: #166534; }
-    .chip-dnf { color: #b91c1c; }
-    .chip-planned { color: #9a3412; }
-    .big-card { background: radial-gradient(circle at top right, rgba(37,99,235,.10), transparent 35%), #ffffff; }
-    .toast, .modal-card { background: #ffffff; color: var(--text); }
-    .center-empty { background: #f8fafc; }
-    .admin-edit.cell-dnf { color: #b91c1c; }
-    .admin-edit.cell-finished { color: #166534; }
+    /* Lyst tema */
+    :root { --bg:#f8fafc; --bg-2:#f1f5f9; --panel:#fff; --panel-2:#f8fafc; --muted:#475569; --text:#0f172a; --border:#cbd5e1; --shadow:0 6px 20px rgba(15,23,42,.08); }
+    body { background:#f1f5f9; }
+    .nav button,.field input,.field select,.field textarea,.checkbox,.btn,.pill,.status-pill,.kpi,.result-table-wrap,.admin-table-wrap,.log-table-wrap,.list-item,.info-box,.admin-edit,.toast,.modal-card { background:#fff; color:#0f172a; }
+    .nav button.active,.btn.primary,.btn.green,.btn.red,.btn.orange { color:#fff; }
+    .btn.ghost { background:#f1f5f9; }
+    th { background:#e2e8f0; color:#334155; } th,td { border-bottom-color:#e2e8f0; }
+    .big-card { background:#fff; } .center-empty { background:#f8fafc; }
+    .chip-running { color:#1d4ed8; } .chip-complete,.admin-edit.cell-finished { color:#166534; } .chip-dnf,.admin-edit.cell-dnf { color:#b91c1c; } .chip-planned { color:#9a3412; }
+    #qrCode { display:flex;justify-content:center;min-height:240px;align-items:center;margin:16px auto; }
+    #qrCode img,#qrCode canvas { max-width:100%;height:auto; }
+    #shareLink { overflow-wrap:anywhere;word-break:break-word; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 </head>
 <body>
   <div class="app">
@@ -413,7 +397,7 @@
                 <button class="btn red" id="stopRaceBtn">Stopp løp</button>
                 <button class="btn ghost" id="newDraftBtn">Nytt utkast</button>
                 <button class="btn ghost" id="reloadBtn">Oppdater data</button>
-                <button class="btn primary" id="shareRaceBtn" type="button">Del deltakerlenke</button>
+                <button class="btn primary" id="shareRaceBtn" type="button">Del løp / QR-kode</button>
               </div>
               <div class="pill-row" style="margin-top:12px;">
                 <span class="pill">Backyard = 6.706 km / 60 min</span>
@@ -484,6 +468,19 @@
     </div>
   </div>
 
+  <div class="modal" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <div class="modal-card" style="width:min(94vw,460px);text-align:center">
+      <h3 id="shareTitle">Deltakerlenke og QR-kode</h3>
+      <p class="muted small" id="shareRaceName"></p>
+      <div id="qrCode"></div>
+      <div class="small" id="shareLink"></div>
+      <div class="actions" style="justify-content:center">
+        <button class="btn primary" id="copyShareBtn" type="button">Kopier lenke</button>
+        <button class="btn ghost" id="closeShareBtn" type="button">Lukk</button>
+      </div>
+      <p class="muted tiny">Vis QR-koden på skjermen eller del lenken. Begge åpner dette løpet.</p>
+    </div>
+  </div>
   <div class="toast-wrap" id="toastWrap"></div>
 
   <script type="module">
@@ -1225,6 +1222,11 @@
     }
 
     async function loadLatestActiveRace() {
+      const id = new URLSearchParams(location.search).get('race');
+      if (id) {
+        const {data} = await supabase.from('races').select('id,status').eq('id',id).maybeSingle();
+        if (data && data.status !== 'stopped') { await loadRace(id,false); return; }
+      }
       const { data, error } = await supabase.from('races').select('*').in('status', ['planned', 'active']).order('created_at', { ascending: false }).limit(1);
       if (error) throw error;
       if (data && data.length) await loadRace(data[0].id, false);
@@ -1491,12 +1493,31 @@
       }
     }
 
-      // Browsers show their own confirmation dialog on F5, refresh, tab close and navigation.
-      window.addEventListener('beforeunload', (event) => {
-        if (!state.activeRace || state.activeRace.status === 'stopped') return;
-        event.preventDefault();
-        event.returnValue = '';
-      });
+    window.addEventListener('beforeunload', event => {
+      if (state.activeRace && state.activeRace.status !== 'stopped') {
+        event.preventDefault(); event.returnValue = '';
+      }
+    });
+    function participantUrl() {
+      const url = new URL('deltaker.html', window.location.href);
+      url.search = new URLSearchParams({ race: state.activeRace.id }).toString();
+      return url.href;
+    }
+    function openShare() {
+      if (!state.activeRace || state.activeRace.status === 'stopped') {
+        showToast('Start eller last inn et aktivt løp først.', 'warn'); return;
+      }
+      const url = participantUrl();
+      el('shareRaceName').textContent = state.activeRace.name || 'Uten navn';
+      el('shareLink').textContent = url;
+      const qr = el('qrCode'); qr.replaceChildren();
+      if (typeof QRCode === 'undefined') {
+        qr.textContent = 'QR-biblioteket ble ikke lastet. Kopier lenken nedenfor.';
+      } else {
+        new QRCode(qr, { text:url, width:240, height:240, colorDark:'#0f172a', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M });
+      }
+      el('shareModal').classList.add('open');
+    }
     function bindEvents() {
       qa('.nav button').forEach(btn => btn.addEventListener('click', () => {
         state.selectedScreen = btn.dataset.screen;
@@ -1518,32 +1539,22 @@
       el('saveTemplateBtn').addEventListener('click', saveTemplate);
       el('startRaceBtn').addEventListener('click', startRace);
       el('stopRaceBtn').addEventListener('click', () => {
-          if (!state.activeRace || state.activeRace.status === 'stopped') return;
-          openConfirm('Stoppe løpet?',
-            `Er du sikker på at du vil avslutte «${state.activeRace.name || 'Uten navn'}»? Løpet blir stoppet og flyttet til loggen.`,
-            stopRace);
-        });
-      el('newDraftBtn').addEventListener('click', () => {
-          if (state.activeRace && state.activeRace.status !== 'stopped') {
-            openConfirm('Opprette nytt utkast?',
-              'Et løp er fortsatt aktivt. Nytt utkast fjerner løpet fra denne visningen, men stopper det ikke i databasen. Fortsette?',
-              newDraft);
-          } else newDraft();
-        });
-      el('reloadBtn').addEventListener('click', async () => { await refreshAllData(); showToast('Data oppdatert.', 'success'); });
-      el('shareRaceBtn').addEventListener('click', async () => {
-        if (!state.activeRace || state.activeRace.status === 'stopped') {
-          showToast('Start eller last inn et aktivt løp først.', 'warn'); return;
-        }
-        const url = new URL('deltaker.html', window.location.href);
-        url.search = new URLSearchParams({ race: state.activeRace.id }).toString();
-        try {
-          await navigator.clipboard.writeText(url.href);
-          showToast('Deltakerlenken er kopiert. Del den med løperne.', 'success', 5500);
-        } catch (_) {
-          window.prompt('Kopier deltakerlenken:', url.href);
-        }
+        if (state.activeRace && state.activeRace.status !== 'stopped')
+          openConfirm('Stoppe løpet?', 'Er du sikker på at du vil stoppe løpet og flytte det til loggen?', stopRace);
       });
+      el('newDraftBtn').addEventListener('click', () => {
+        if (state.activeRace && state.activeRace.status !== 'stopped')
+          openConfirm('Nytt utkast?', 'Et løp er aktivt. Det stoppes ikke, men fjernes fra denne visningen. Fortsette?', newDraft);
+        else newDraft();
+      });
+      el('shareRaceBtn').addEventListener('click', openShare);
+      el('closeShareBtn').addEventListener('click', () => el('shareModal').classList.remove('open'));
+      el('copyShareBtn').addEventListener('click', async () => {
+        const url = participantUrl();
+        try { await navigator.clipboard.writeText(url); showToast('Deltakerlenken er kopiert.', 'success'); }
+        catch (_) { window.prompt('Kopier lenken:', url); }
+      });
+      el('reloadBtn').addEventListener('click' , async () => { await refreshAllData(); showToast('Data oppdatert.', 'success'); });
       el('addParticipantBtn').addEventListener('click', addManualParticipant);
       el('manualName').addEventListener('keydown', e => { if (e.key === 'Enter') addManualParticipant(); });
       el('clearDraftBtn').addEventListener('click', () => { state.draftParticipants = []; renderAll(); });
